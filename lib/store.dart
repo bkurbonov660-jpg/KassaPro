@@ -270,7 +270,8 @@ class Store extends ChangeNotifier implements TrHost {
   void dispose() {
     _timer?.cancel();
     _saveT?.cancel();
-    _pokeT?.cancel();
+    _catT?.cancel();
+    _notifT?.cancel();
     super.dispose();
   }
 
