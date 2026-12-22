@@ -121,7 +121,7 @@ class _HomePageState extends State<HomePage> {
                         children: [
                           ClipRRect(
                             borderRadius: BorderRadius.circular(10),
-                            child: SizedBox(width: 94, height: 141, child: Poster(d)),
+                            child: SizedBox(width: 94, height: 141, child: Poster(d, cacheWidth: 280)),
                           ),
                           Positioned(
                             top: 6,
@@ -280,6 +280,7 @@ class _HomePageState extends State<HomePage> {
                               : CachedPic(
                                   ph,
                                   alignment: Alignment.topCenter,
+                                  memCacheWidth: 220,
                                   placeholder: Container(color: C.s2, child: const Icon(Icons.person_rounded, color: C.tx2, size: 30)),
                                 ),
                         ),

@@ -35,7 +35,7 @@ class DramaCard extends StatelessWidget {
     final baseSub = soon ? 'Премьера: ${fmtDate(d.date)}' : '${d.year ?? 2026} · ${d.network.isNotEmpty ? d.network : "Корея"}$epPart';
     final sub = (roleBadge != null && roleBadge!.trim().isNotEmpty) ? roleBadge!.trim() : baseSub;
     final inList = st != null;
-    final seasonCount = store.seasonsOf(d).length;
+    final seasonCount = store.seasonCountOf(d);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -51,7 +51,7 @@ class DramaCard extends StatelessWidget {
             child: ClipRRect(
               borderRadius: BorderRadius.circular(13.3),
               child: Stack(fit: StackFit.expand, children: [
-                Poster(d),
+                Poster(d, cacheWidth: 360),
                 Positioned(
                   left: 0,
                   right: 0,
@@ -247,7 +247,7 @@ class ActorGridCard extends StatelessWidget {
             child: ClipRRect(
               borderRadius: BorderRadius.circular(13.3),
               child: Stack(fit: StackFit.expand, children: [
-                photo.isEmpty ? ph : CachedPic(photo, placeholder: ph, fit: BoxFit.cover, alignment: Alignment.topCenter),
+                photo.isEmpty ? ph : CachedPic(photo, placeholder: ph, fit: BoxFit.cover, alignment: Alignment.topCenter, memCacheWidth: 360),
                 Positioned(
                   left: 0,
                   right: 0,
@@ -378,7 +378,7 @@ class LiveCard extends StatelessWidget {
         child: Row(children: [
           Stack(
             children: [
-              ClipRRect(borderRadius: BorderRadius.circular(9), child: SizedBox(width: 66, height: 96, child: Poster(d))),
+              ClipRRect(borderRadius: BorderRadius.circular(9), child: SizedBox(width: 66, height: 96, child: Poster(d, cacheWidth: 180))),
               if (isPremiere || isFinale)
                 Positioned(
                   top: 4,
@@ -505,7 +505,7 @@ class WatchCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(14),
         ),
         child: Row(children: [
-          ClipRRect(borderRadius: BorderRadius.circular(9), child: SizedBox(width: 62, height: 90, child: Poster(d))),
+          ClipRRect(borderRadius: BorderRadius.circular(9), child: SizedBox(width: 62, height: 90, child: Poster(d, cacheWidth: 180))),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

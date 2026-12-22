@@ -1,6 +1,11 @@
 import 'dict_data.dart';
 
-String nk(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '');
+final RegExp _nonAlnum = RegExp(r'[^a-z0-9]+');
+final RegExp _nonAlnumRu = RegExp(r'[^a-zа-я0-9]+');
+final RegExp _digitsOnly = RegExp(r'^[0-9]+$');
+String nk(String s) => s.toLowerCase().replaceAll(_nonAlnum, '');
+String nkRu(String s) => s.toLowerCase().replaceAll('ё', 'е').replaceAll(_nonAlnumRu, '');
+bool isDigitsOnly(String s) => _digitsOnly.hasMatch(s);
 final RegExp _cyr = RegExp(r'[а-яёА-ЯЁ]');
 bool hasCyr(String s) => _cyr.hasMatch(s);
 

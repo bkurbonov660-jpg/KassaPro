@@ -110,6 +110,9 @@ class Store extends ChangeNotifier implements TrHost {
   int _activeImgFetches = 0;
   Map<String, List<Drama>>? _actorIndexCache;
   List<Actor>? _allActorsCache;
+  Map<int, List<Drama>>? _seasonsById;
+  List<Drama>? _seasonsAllRef;
+  Timer? _actorPhotoSaveT;
   final Map<int, String> _searchBlob = <int, String>{};
   final Set<int> _epReqBusy = <int>{};
   final List<NotifLogItem> notifHistory = <NotifLogItem>[];
@@ -118,6 +121,15 @@ class Store extends ChangeNotifier implements TrHost {
   final Set<String> _pushedNotifKeys = <String>{};
   final List<TikTokPickItem> tiktokPicks = <TikTokPickItem>[];
   String tiktokTitle = 'Мой ТОП дорам';
+
+  static final RegExp _seasonStrip1 = RegExp(r'[\(\[\s:\-–—]+(season|сезон|part|часть|s)\s*[0-9ivx]+[\)\]]*$');
+  static final RegExp _seasonStrip2 = RegExp(r'[\s:\-–—]+(ii|iii|iv)$');
+  static final RegExp _seasonStrip3 = RegExp(r'[\s:\-–—]+[2-9]$');
+  static final RegExp _seasonNum1 = RegExp(r'(?:season|сезон|part|часть|\bs)\s*([0-9]+)\b');
+  static final RegExp _seasonNum2 = RegExp(r'[\s:\-–—]+([2-9])$');
+  static final RegExp _seasonNumII = RegExp(r'[\s:\-–—]+ii$');
+  static final RegExp _seasonNumIII = RegExp(r'[\s:\-–—]+iii$');
+  static final RegExp _seasonNumIV = RegExp(r'[\s:\-–—]+iv$');
 
   bool get updatePopupVisible =>
       _loaded &&
@@ -146,7 +158,6 @@ class Store extends ChangeNotifier implements TrHost {
       tiktokPicks.removeAt(idx);
       _userEdited = true;
       changed();
-      _saveMine();
       return false;
     }
     if (tiktokPicks.length >= 10) return false;
@@ -156,17 +167,15 @@ class Store extends ChangeNotifier implements TrHost {
     pinned[d.id] = d;
     _userEdited = true;
     changed();
-    _saveMine();
     return true;
   }
 
-  void setTikTokRating(int dramaId, double rating) {
+  void setTikTokRating(int dramaId, double rating, {bool commit = true}) {
     final idx = tiktokPicks.indexWhere((x) => x.dramaId == dramaId);
     if (idx < 0) return;
     tiktokPicks[idx].rating = double.parse(rating.clamp(0.0, 10.0).toStringAsFixed(1));
     _userEdited = true;
-    changed();
-    _saveMine();
+    if (commit) changed();
   }
 
   void setTikTokNote(int dramaId, String note) {
@@ -175,7 +184,6 @@ class Store extends ChangeNotifier implements TrHost {
     tiktokPicks[idx].note = note.trim();
     _userEdited = true;
     changed();
-    _saveMine();
   }
 
   void reorderTikTokPick(int oldIdx, int newIdx) {
@@ -187,74 +195,74 @@ class Store extends ChangeNotifier implements TrHost {
     tiktokPicks.insert(target, item);
     _userEdited = true;
     changed();
-    _saveMine();
   }
 
   void clearTikTokPicks() {
     tiktokPicks.clear();
     _userEdited = true;
     changed();
-    _saveMine();
   }
 
-  void setTikTokTitle(String title) {
+  void setTikTokTitle(String title, {bool notify = true}) {
     final t = title.trim();
     tiktokTitle = t.isEmpty ? 'Мой ТОП дорам' : t;
     _userEdited = true;
-    changed();
-    _saveMine();
+    if (notify) {
+      changed();
+    } else {
+      _saveSoon();
+    }
   }
 
-  // ── Система связывания сезонов одной дорамы ──
-  String seasonBaseKey(String rawTitle) {
+  // ── Система связывания сезонов одной дорамы (с O(1) индексом) ──
+  String seasonBaseKey(String rawTitle, {bool allowCyrillic = false}) {
     var s = rawTitle.trim().toLowerCase().replaceAll('ё', 'е');
     if (s.isEmpty) return '';
-    s = s.replaceAll(RegExp(r'[\(\[\s:\-–—]+(season|сезон|part|часть|s)\s*[0-9ivx]+[\)\]]*$'), '');
-    s = s.replaceAll(RegExp(r'[\s:\-–—]+(ii|iii|iv)$'), '');
-    s = s.replaceAll(RegExp(r'[\s:\-–—]+[2-9]$'), '');
-    return nk(s);
+    s = s.replaceAll(_seasonStrip1, '');
+    s = s.replaceAll(_seasonStrip2, '');
+    s = s.replaceAll(_seasonStrip3, '');
+    final k = allowCyrillic ? nkRu(s) : nk(s);
+    if (k.length < 4 || isDigitsOnly(k)) return '';
+    return k;
   }
 
   int seasonNumberOf(Drama d) {
     final texts = <String>[d.en, ruTitle(d)];
     for (final raw in texts) {
       final s = raw.trim().toLowerCase().replaceAll('ё', 'е');
-      final m1 = RegExp(r'(?:season|сезон|part|часть|\bs)\s*([0-9]+)\b').firstMatch(s);
+      final m1 = _seasonNum1.firstMatch(s);
       if (m1 != null) {
         final n = int.tryParse(m1.group(1) ?? '');
         if (n != null && n >= 1 && n <= 12) return n;
       }
-      final m2 = RegExp(r'[\s:\-–—]+([2-9])$').firstMatch(s);
+      final m2 = _seasonNum2.firstMatch(s);
       if (m2 != null) {
         final n = int.tryParse(m2.group(1) ?? '');
         if (n != null && n >= 2 && n <= 9) return n;
       }
-      if (RegExp(r'[\s:\-–—]+ii$').hasMatch(s)) return 2;
-      if (RegExp(r'[\s:\-–—]+iii$').hasMatch(s)) return 3;
-      if (RegExp(r'[\s:\-–—]+iv$').hasMatch(s)) return 4;
+      if (_seasonNumII.hasMatch(s)) return 2;
+      if (_seasonNumIII.hasMatch(s)) return 3;
+      if (_seasonNumIV.hasMatch(s)) return 4;
     }
     return 1;
   }
 
-  List<Drama> seasonsOf(Drama d) {
-    final baseEn = seasonBaseKey(d.en);
-    final baseRu = seasonBaseKey(ruTitle(d));
-    if (baseEn.length < 4 && baseRu.length < 4) return <Drama>[d];
-    final found = <Drama>[];
-    final seenIds = <int>{};
-    for (final x in allDramas) {
-      if (x.country != 'KR') continue;
-      final xEn = seasonBaseKey(x.en);
-      final xRu = seasonBaseKey(ruTitle(x));
-      final matchEn = baseEn.length >= 4 && xEn == baseEn;
-      final matchRu = baseRu.length >= 4 && xRu == baseRu;
-      if (matchEn || matchRu) {
-        if (seenIds.add(x.id)) found.add(x);
-      }
+  Map<int, List<Drama>> _ensureSeasonIndex() {
+    final all = allDramas as List<Drama>;
+    if (_seasonsById != null && identical(_seasonsAllRef, all)) {
+      return _seasonsById!;
     }
-    if (!seenIds.contains(d.id)) found.add(d);
-    if (found.length <= 1) return found;
-    found.sort((a, b) {
+    final byEn = <String, List<Drama>>{};
+    final byRu = <String, List<Drama>>{};
+    for (final x in all) {
+      if (x.country != 'KR') continue;
+      final kEn = seasonBaseKey(x.en);
+      if (kEn.isNotEmpty) (byEn[kEn] ??= <Drama>[]).add(x);
+      final kRu = seasonBaseKey(ruTitle(x), allowCyrillic: true);
+      if (kRu.isNotEmpty && kRu != kEn) (byRu[kRu] ??= <Drama>[]).add(x);
+    }
+
+    int cmpSeasons(Drama a, Drama b) {
       final sa = seasonNumberOf(a);
       final sb = seasonNumberOf(b);
       if (sa != sb) return sa.compareTo(sb);
@@ -262,8 +270,49 @@ class Store extends ChangeNotifier implements TrHost {
       final yb = b.year ?? 9999;
       if (ya != yb) return ya.compareTo(yb);
       return a.date.compareTo(b.date);
+    }
+
+    final out = <int, List<Drama>>{};
+    void registerGroup(List<Drama> group) {
+      if (group.length <= 1) return;
+      final merged = <int, Drama>{};
+      for (final item in group) {
+        merged[item.id] = item;
+        final prev = out[item.id];
+        if (prev != null) {
+          for (final p in prev) {
+            merged[p.id] = p;
+          }
+        }
+      }
+      final sorted = merged.values.toList()..sort(cmpSeasons);
+      for (final item in sorted) {
+        out[item.id] = sorted;
+      }
+    }
+
+    for (final g in byEn.values) {
+      registerGroup(g);
+    }
+    for (final g in byRu.values) {
+      registerGroup(g);
+    }
+    _seasonsById = out;
+    _seasonsAllRef = all;
+    return out;
+  }
+
+  int seasonCountOf(Drama d) => _ensureSeasonIndex()[d.id]?.length ?? 1;
+
+  List<Drama> seasonsOf(Drama d) => _ensureSeasonIndex()[d.id] ?? <Drama>[d];
+
+  void _saveActorPhotosSoon() {
+    _actorPhotoSaveT?.cancel();
+    _actorPhotoSaveT = Timer(const Duration(seconds: 2), () {
+      try {
+        _p?.setString('dp_actor_photos_cache', jsonEncode(actorPhotosOta));
+      } catch (_) {}
     });
-    return found;
   }
 
   @override
@@ -272,6 +321,7 @@ class Store extends ChangeNotifier implements TrHost {
     _saveT?.cancel();
     _catT?.cancel();
     _notifT?.cancel();
+    _actorPhotoSaveT?.cancel();
     super.dispose();
   }
 
@@ -1599,12 +1649,12 @@ class Store extends ChangeNotifier implements TrHost {
         d.poster = meta.poster;
         final ex = catalog[d.id];
         if (ex != null) ex.poster = meta.poster;
-        _allCache = null;
         updated = true;
       }
       if (meta.ruTitle.isNotEmpty && !custom.containsKey(d.id) && (tr[d.id] ?? '').isEmpty) {
         tr[d.id] = meta.ruTitle;
         trSrc[d.id] = 'kinopoisk';
+        _seasonsById = null;
         updated = true;
       }
       if (updated) _poke();
@@ -1651,9 +1701,7 @@ class Store extends ChangeNotifier implements TrHost {
           actorPhotosOta[nk(name)] = url;
           actorPhotosOta[name] = url;
           _allActorsCache = null;
-          try {
-            _p?.setString('dp_actor_photos_cache', jsonEncode(actorPhotosOta));
-          } catch (_) {}
+          _saveActorPhotosSoon();
           _poke();
         }
       } finally {
@@ -1700,7 +1748,6 @@ class Store extends ChangeNotifier implements TrHost {
           d.poster = url;
           final ex = catalog[d.id];
           if (ex != null) ex.poster = url;
-          _allCache = null;
           _poke();
         }
       } finally {
@@ -2575,6 +2622,7 @@ class Store extends ChangeNotifier implements TrHost {
   void setCustom(Drama d, String v) {
     final t = v.trim();
     if (t.isEmpty) { custom.remove(d.id); } else { custom[d.id] = t; }
+    _seasonsById = null;
     _searchBlob.remove(d.id);
     pin(d); changed();
   }

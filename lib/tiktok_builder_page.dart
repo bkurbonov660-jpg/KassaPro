@@ -274,7 +274,7 @@ class _TikTokBuilderPageState extends State<TikTokBuilderPage> {
                               children: [
                                 ClipRRect(
                                   borderRadius: BorderRadius.circular(7),
-                                  child: SizedBox(width: 40, height: 58, child: Poster(d)),
+                                  child: SizedBox(width: 40, height: 58, child: Poster(d, cacheWidth: 140)),
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(
@@ -400,7 +400,7 @@ class _TikTokBuilderPageState extends State<TikTokBuilderPage> {
                               borderRadius: BorderRadius.circular(5),
                               child: AspectRatio(
                                 aspectRatio: 2 / 3,
-                                child: Poster(picks[i].$2),
+                                child: Poster(picks[i].$2, cacheWidth: 180),
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -527,7 +527,7 @@ class _TikTokBuilderPageState extends State<TikTokBuilderPage> {
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(17),
-                  child: AspectRatio(aspectRatio: 2 / 3, child: Poster(d)),
+                  child: AspectRatio(aspectRatio: 2 / 3, child: Poster(d, cacheWidth: 720)),
                 ),
               ),
             ),
@@ -634,7 +634,10 @@ class _TikTokBuilderPageState extends State<TikTokBuilderPage> {
                 children: [
                   TextField(
                     controller: _titleCtl,
-                    onChanged: store.setTikTokTitle,
+                    onChanged: (v) {
+                      store.setTikTokTitle(v, notify: false);
+                      setState(() {});
+                    },
                     style: const TextStyle(color: C.tx, fontSize: 14, fontWeight: FontWeight.w700),
                     decoration: InputDecoration(
                       labelText: 'Заголовок на картинке',
@@ -730,7 +733,7 @@ class _TikTokBuilderPageState extends State<TikTokBuilderPage> {
                                 const SizedBox(width: 8),
                                 ClipRRect(
                                   borderRadius: BorderRadius.circular(7),
-                                  child: SizedBox(width: 38, height: 54, child: Poster(picks[i].$2)),
+                                  child: SizedBox(width: 38, height: 54, child: Poster(picks[i].$2, cacheWidth: 140)),
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(
@@ -786,7 +789,11 @@ class _TikTokBuilderPageState extends State<TikTokBuilderPage> {
                                 max: 10.0,
                                 divisions: 20,
                                 label: '${picks[i].$1.rating.toStringAsFixed(1)} / 10',
-                                onChanged: (v) => store.setTikTokRating(picks[i].$2.id, v),
+                                onChanged: (v) {
+                                  store.setTikTokRating(picks[i].$2.id, v, commit: false);
+                                  setState(() {});
+                                },
+                                onChangeEnd: (v) => store.setTikTokRating(picks[i].$2.id, v, commit: true),
                               ),
                             ),
                           ],

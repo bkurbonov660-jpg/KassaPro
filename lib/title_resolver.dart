@@ -164,7 +164,7 @@ class TitleResolver {
       final r = await http.get(url, headers: {
         'X-API-KEY': Secrets.kinopoiskApiKey,
         'Accept': 'application/json',
-      }).timeout(const Duration(seconds: 15));
+      }).timeout(const Duration(seconds: 7));
       if (r.statusCode != 200) return null;
       final j = jsonDecode(utf8.decode(r.bodyBytes));
       if (j is Map && j['docs'] is List && (j['docs'] as List).isNotEmpty) {
@@ -182,7 +182,7 @@ class TitleResolver {
       final r = await http.get(url, headers: {
         'X-API-KEY': Secrets.kinopoiskApiKey,
         'Accept': 'application/json',
-      }).timeout(const Duration(seconds: 15));
+      }).timeout(const Duration(seconds: 7));
       if (r.statusCode != 200) return null;
       final j = jsonDecode(utf8.decode(r.bodyBytes));
       if (j is Map && j['docs'] is List) {

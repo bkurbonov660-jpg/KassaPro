@@ -52,7 +52,8 @@ String ruGenre(String g) => Cfg.genres[g] ?? g;
 
 class Poster extends StatelessWidget {
   final Drama d;
-  const Poster(this.d, {super.key});
+  final int? cacheWidth;
+  const Poster(this.d, {this.cacheWidth, super.key});
   @override
   Widget build(BuildContext context) {
     final t = store.ruTitle(d);
@@ -98,7 +99,13 @@ class Poster extends StatelessWidget {
       store.ensureDramaPoster(d);
       return ph;
     }
-    return CachedPic(d.poster, placeholder: ph, fit: BoxFit.cover, alignment: Alignment.topCenter);
+    return CachedPic(
+      d.poster,
+      placeholder: ph,
+      fit: BoxFit.cover,
+      alignment: Alignment.topCenter,
+      memCacheWidth: cacheWidth,
+    );
   }
 }
 
@@ -107,7 +114,17 @@ class CachedPic extends StatelessWidget {
   final Widget placeholder;
   final BoxFit fit;
   final Alignment alignment;
-  const CachedPic(this.url, {required this.placeholder, this.fit = BoxFit.cover, this.alignment = Alignment.center, super.key});
+  final int? memCacheWidth;
+  final int? memCacheHeight;
+  const CachedPic(
+    this.url, {
+    required this.placeholder,
+    this.fit = BoxFit.cover,
+    this.alignment = Alignment.center,
+    this.memCacheWidth,
+    this.memCacheHeight,
+    super.key,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -117,6 +134,8 @@ class CachedPic extends StatelessWidget {
       imageUrl: clean,
       fit: fit,
       alignment: alignment,
+      memCacheWidth: memCacheWidth,
+      memCacheHeight: memCacheHeight,
       fadeInDuration: const Duration(milliseconds: 180),
       placeholder: (_, __) => placeholder,
       errorWidget: (_, __, ___) => placeholder,

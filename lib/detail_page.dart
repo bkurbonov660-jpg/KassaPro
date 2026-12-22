@@ -563,6 +563,7 @@ class _DetailPageState extends State<DetailPage> {
           final nextEpNum = ((store.prog[d.id] ?? 0) + 1).clamp(1, el.isNotEmpty ? el.length : 999);
           final trailerUrl = 'https://m.youtube.com/results?search_query=${Uri.encodeComponent("$title ${d.en} ${d.year ?? ""} дорама трейлер")}';
           final genreLine = d.genres.isEmpty ? 'Драма, Мелодрама' : d.genres.take(3).map(ruGenre).join(', ');
+          final linkedSeasons = store.seasonsOf(d);
           final netColor = d.network.toLowerCase().contains('netflix')
               ? const Color(0xFFE50914)
               : (d.network.toLowerCase().contains('disney') || d.network.toLowerCase().contains('hulu')
@@ -728,9 +729,8 @@ class _DetailPageState extends State<DetailPage> {
                         padding: const EdgeInsets.symmetric(horizontal: 20),
                         child: Text(
                           () {
-                            final linked = store.seasonsOf(d);
-                            final sCnt = linked.length > 1
-                                ? linked.length
+                            final sCnt = linkedSeasons.length > 1
+                                ? linkedSeasons.length
                                 : (eps != null && eps!.isNotEmpty ? eps!.map((e) => e.season).toSet().length : 1);
                             final sWord = sCnt == 1 ? 'сезон' : (sCnt < 5 ? 'сезона' : 'сезонов');
                             return '${d.year ?? 2026} • $sCnt $sWord ($total сер.) • $genreLine';
@@ -909,7 +909,7 @@ class _DetailPageState extends State<DetailPage> {
                     // Карточка всех сезонов этой дорамы (если сезонов >= 2)
                     Builder(
                       builder: (context) {
-                        final seasons = store.seasonsOf(d);
+                        final seasons = linkedSeasons;
                         if (seasons.length < 2) return const SizedBox.shrink();
                         return Padding(
                           padding: const EdgeInsets.fromLTRB(18, 14, 18, 4),
@@ -971,7 +971,7 @@ class _DetailPageState extends State<DetailPage> {
                                           children: [
                                             ClipRRect(
                                               borderRadius: BorderRadius.circular(8),
-                                              child: SizedBox(width: 58, height: 88, child: Poster(s)),
+                                              child: SizedBox(width: 58, height: 88, child: Poster(s, cacheWidth: 180)),
                                             ),
                                             const SizedBox(width: 10),
                                             Expanded(
