@@ -13,19 +13,20 @@ class Drama {
   int seen;
   String titleSource;
   String titleRu;
+  String ratingSource;
 
   Drama({
     required this.id, required this.en,
     this.year, this.date = '', this.poster = '', this.rating,
     this.genres = const <String>[], this.imdb = '', this.country = '',
     this.status = '', this.network = '', this.seen = 0,
-    this.titleSource = '', this.titleRu = '',
+    this.titleSource = '', this.titleRu = '', this.ratingSource = '',
   });
 
   Map<String, dynamic> toJson() => {
     'id': id, 'en': en, 'y': year, 'd': date, 'p': poster, 'r': rating,
     'g': genres, 'im': imdb, 'c': country, 's': status, 'n': network,
-    'f': seen, 'ts': titleSource, 'tr': titleRu,
+    'f': seen, 'ts': titleSource, 'tr': titleRu, 'rs': ratingSource,
   };
 
   factory Drama.fromJson(Map<String, dynamic> j) => Drama(
@@ -43,6 +44,7 @@ class Drama {
     seen: (j['f'] ?? 0) as int,
     titleSource: (j['ts'] ?? '').toString(),
     titleRu: (j['tr'] ?? '').toString(),
+    ratingSource: (j['rs'] ?? '').toString(),
   );
 }
 
@@ -150,5 +152,29 @@ class NotifLogItem {
     body: (j['b'] ?? '').toString(),
     ts: (j['ts'] as num?)?.toInt() ?? 0,
     kind: (j['k'] ?? 'update').toString(),
+  );
+}
+
+class TikTokPickItem {
+  final int dramaId;
+  double rating;
+  String note;
+
+  TikTokPickItem({
+    required this.dramaId,
+    this.rating = 9.0,
+    this.note = '',
+  });
+
+  Map<String, dynamic> toJson() => {
+    'id': dramaId,
+    'r': rating,
+    'n': note,
+  };
+
+  factory TikTokPickItem.fromJson(Map<String, dynamic> j) => TikTokPickItem(
+    dramaId: (j['id'] as num?)?.toInt() ?? 0,
+    rating: ((j['r'] as num?)?.toDouble() ?? 9.0).clamp(0.0, 10.0),
+    note: (j['n'] ?? '').toString(),
   );
 }

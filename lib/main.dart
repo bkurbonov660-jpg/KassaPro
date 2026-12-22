@@ -1,4 +1,3 @@
-import 'splash_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'catalog_page.dart';
@@ -83,7 +82,7 @@ class DoramaApp extends StatelessWidget {
           child: child ?? const SizedBox.shrink(),
         );
       },
-      home: const PulseSplashOverlay(child: Shell()),
+      home: const Shell(),
     );
   }
 }
@@ -117,6 +116,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     if (_popupShownThisSession || !mounted) return;
     if (store.updatePopupVisible) {
       _popupShownThisSession = true;
+      store.dismissUpdatePopup();
       Future<void>.delayed(const Duration(milliseconds: 450), () {
         if (!mounted) return;
         showAppUpdateDialog(context, markDismissed: true);

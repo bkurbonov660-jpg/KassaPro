@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/services.dart';
 
 // Мост к Android-коду (MainActivity.kt): уведомления и системные диалоги файлов.
@@ -107,6 +108,19 @@ class Native {
   static Future<bool> openUrl(String url) async {
     try {
       return (await _c.invokeMethod<bool>('openUrl', url)) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // Сохраняет PNG-изображение в Галерею Android (Pictures/DoramaPulse).
+  static Future<bool> saveImageToGallery(Uint8List bytes, String name) async {
+    try {
+      final r = await _c.invokeMethod<bool>('saveImageToGallery', <String, dynamic>{
+        'bytes': bytes,
+        'name': name,
+      });
+      return r ?? false;
     } catch (_) {
       return false;
     }

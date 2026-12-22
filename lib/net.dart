@@ -10,7 +10,7 @@ class Resp {
 }
 
 class Net {
-  static const String ua = 'DoramaPulse/3.1 (Android; obanstudio.0@gmail.com)';
+  static const String ua = 'DoramaPulse/5.3 (Android; obanstudio.0@gmail.com)';
   static Future<Resp> get(Uri u, {int retries = 2, Duration timeout = const Duration(seconds: 30)}) async {
     var code = 0;
     for (var i = 0; i <= retries; i++) {

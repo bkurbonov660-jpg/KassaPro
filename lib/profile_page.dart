@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'config.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'actor_page.dart';
@@ -644,7 +645,7 @@ Future<void> _openNotifHistorySheet() async {
                       TextButton.icon(
                         onPressed: () => showAppUpdateDialog(context, markDismissed: false),
                         icon: const Icon(Icons.system_update_alt_rounded, size: 16, color: C.pk),
-                        label: const Text('Окно обновления 5.0',
+                        label: const Text('Окно обновления ${Cfg.appVersion}',
                             style: TextStyle(color: C.pk, fontWeight: FontWeight.w700, fontSize: 12.5)),
                         style: TextButton.styleFrom(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -655,10 +656,10 @@ Future<void> _openNotifHistorySheet() async {
                         onPressed: () {
                           store.pushUpdateNotification(
                             'test:${DateTime.now().millisecondsSinceEpoch}',
-                            store.noticeTitle.isNotEmpty ? store.noticeTitle : 'Вышло новое обновление 4.2',
+                            store.noticeTitle.isNotEmpty ? store.noticeTitle : 'Вышло новое обновление ${Cfg.appVersion}',
                             store.noticeText.isNotEmpty
                                 ? store.noticeText.replaceAll('\n', ' ').replaceAll('• ', '')
-                                : 'Вышло новое обновление Дорама Пульс 4.2: база дорам и наград 2025–2026, оффлайн-кэш и прямая ссылка в Канал проекта.',
+                                : 'Вышло новое обновление Дорама Пульс ${Cfg.appVersion}: связка сезонов, реальные рейтинги и ТОП-10 для TikTok.',
                             force: true,
                           );
                           _snack('Уведомление отправлено и добавлено в список');

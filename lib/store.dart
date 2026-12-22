@@ -104,9 +104,9 @@ class Store extends ChangeNotifier implements TrHost {
   bool notifUpdates = true;
   bool showStats = true;
   bool showWatchBtn = true;
-  bool age18Confirmed = false;
   final Set<String> _actorPhotoReq = <String>{};
   final Set<int> _posterReq = <int>{};
+  final Set<int> _metaReq = <int>{};
   int _activeImgFetches = 0;
   Map<String, List<Drama>>? _actorIndexCache;
   List<Actor>? _allActorsCache;
@@ -114,14 +114,164 @@ class Store extends ChangeNotifier implements TrHost {
   final Set<int> _epReqBusy = <int>{};
   final List<NotifLogItem> notifHistory = <NotifLogItem>[];
   String _popupClosed = '';
+  final Set<String> _seenUpdateIds = <String>{};
+  final Set<String> _pushedNotifKeys = <String>{};
+  final List<TikTokPickItem> tiktokPicks = <TikTokPickItem>[];
+  String tiktokTitle = 'Мой ТОП дорам';
 
-  bool get updatePopupVisible => noticeText.isNotEmpty && noticeId.isNotEmpty && noticeId != _popupClosed;
+  bool get updatePopupVisible =>
+      _loaded &&
+      noticeText.isNotEmpty &&
+      noticeId.isNotEmpty &&
+      noticeId != _popupClosed &&
+      !_seenUpdateIds.contains(noticeId);
 
   void dismissUpdatePopup() {
     if (noticeId.isEmpty) return;
     _popupClosed = noticeId;
+    _seenUpdateIds.add(noticeId);
     _p?.setString('dp_popup_closed', noticeId);
+    _p?.setString('dp_seen_updates', jsonEncode(_seenUpdateIds.toList()));
+    _saveMine();
     notifyListeners();
+  }
+
+  bool isInTikTok(int dramaId) => tiktokPicks.any((x) => x.dramaId == dramaId);
+
+  int tiktokRankOf(int dramaId) => tiktokPicks.indexWhere((x) => x.dramaId == dramaId);
+
+  bool toggleTikTokPick(Drama d, {double? initialRating}) {
+    final idx = tiktokPicks.indexWhere((x) => x.dramaId == d.id);
+    if (idx >= 0) {
+      tiktokPicks.removeAt(idx);
+      _userEdited = true;
+      changed();
+      _saveMine();
+      return false;
+    }
+    if (tiktokPicks.length >= 10) return false;
+    final initR = initialRating ??
+        (rate[d.id] != null ? rate[d.id]!.toDouble() : (d.rating ?? 9.0));
+    tiktokPicks.add(TikTokPickItem(dramaId: d.id, rating: initR.clamp(0.0, 10.0)));
+    pinned[d.id] = d;
+    _userEdited = true;
+    changed();
+    _saveMine();
+    return true;
+  }
+
+  void setTikTokRating(int dramaId, double rating) {
+    final idx = tiktokPicks.indexWhere((x) => x.dramaId == dramaId);
+    if (idx < 0) return;
+    tiktokPicks[idx].rating = double.parse(rating.clamp(0.0, 10.0).toStringAsFixed(1));
+    _userEdited = true;
+    changed();
+    _saveMine();
+  }
+
+  void setTikTokNote(int dramaId, String note) {
+    final idx = tiktokPicks.indexWhere((x) => x.dramaId == dramaId);
+    if (idx < 0) return;
+    tiktokPicks[idx].note = note.trim();
+    _userEdited = true;
+    changed();
+    _saveMine();
+  }
+
+  void reorderTikTokPick(int oldIdx, int newIdx) {
+    if (oldIdx < 0 || oldIdx >= tiktokPicks.length) return;
+    var target = newIdx;
+    if (target > oldIdx) target--;
+    if (target < 0 || target >= tiktokPicks.length) return;
+    final item = tiktokPicks.removeAt(oldIdx);
+    tiktokPicks.insert(target, item);
+    _userEdited = true;
+    changed();
+    _saveMine();
+  }
+
+  void clearTikTokPicks() {
+    tiktokPicks.clear();
+    _userEdited = true;
+    changed();
+    _saveMine();
+  }
+
+  void setTikTokTitle(String title) {
+    final t = title.trim();
+    tiktokTitle = t.isEmpty ? 'Мой ТОП дорам' : t;
+    _userEdited = true;
+    changed();
+    _saveMine();
+  }
+
+  // ── Система связывания сезонов одной дорамы ──
+  String seasonBaseKey(String rawTitle) {
+    var s = rawTitle.trim().toLowerCase().replaceAll('ё', 'е');
+    if (s.isEmpty) return '';
+    s = s.replaceAll(RegExp(r'[\(\[\s:\-–—]+(season|сезон|part|часть|s)\s*[0-9ivx]+[\)\]]*$'), '');
+    s = s.replaceAll(RegExp(r'[\s:\-–—]+(ii|iii|iv)$'), '');
+    s = s.replaceAll(RegExp(r'[\s:\-–—]+[2-9]$'), '');
+    return nk(s);
+  }
+
+  int seasonNumberOf(Drama d) {
+    final texts = <String>[d.en, ruTitle(d)];
+    for (final raw in texts) {
+      final s = raw.trim().toLowerCase().replaceAll('ё', 'е');
+      final m1 = RegExp(r'(?:season|сезон|part|часть|\bs)\s*([0-9]+)\b').firstMatch(s);
+      if (m1 != null) {
+        final n = int.tryParse(m1.group(1) ?? '');
+        if (n != null && n >= 1 && n <= 12) return n;
+      }
+      final m2 = RegExp(r'[\s:\-–—]+([2-9])$').firstMatch(s);
+      if (m2 != null) {
+        final n = int.tryParse(m2.group(1) ?? '');
+        if (n != null && n >= 2 && n <= 9) return n;
+      }
+      if (RegExp(r'[\s:\-–—]+ii$').hasMatch(s)) return 2;
+      if (RegExp(r'[\s:\-–—]+iii$').hasMatch(s)) return 3;
+      if (RegExp(r'[\s:\-–—]+iv$').hasMatch(s)) return 4;
+    }
+    return 1;
+  }
+
+  List<Drama> seasonsOf(Drama d) {
+    final baseEn = seasonBaseKey(d.en);
+    final baseRu = seasonBaseKey(ruTitle(d));
+    if (baseEn.length < 4 && baseRu.length < 4) return <Drama>[d];
+    final found = <Drama>[];
+    final seenIds = <int>{};
+    for (final x in allDramas) {
+      if (x.country != 'KR') continue;
+      final xEn = seasonBaseKey(x.en);
+      final xRu = seasonBaseKey(ruTitle(x));
+      final matchEn = baseEn.length >= 4 && xEn == baseEn;
+      final matchRu = baseRu.length >= 4 && xRu == baseRu;
+      if (matchEn || matchRu) {
+        if (seenIds.add(x.id)) found.add(x);
+      }
+    }
+    if (!seenIds.contains(d.id)) found.add(d);
+    if (found.length <= 1) return found;
+    found.sort((a, b) {
+      final sa = seasonNumberOf(a);
+      final sb = seasonNumberOf(b);
+      if (sa != sb) return sa.compareTo(sb);
+      final ya = a.year ?? 9999;
+      final yb = b.year ?? 9999;
+      if (ya != yb) return ya.compareTo(yb);
+      return a.date.compareTo(b.date);
+    });
+    return found;
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _saveT?.cancel();
+    _pokeT?.cancel();
+    super.dispose();
   }
 
   void addNotifLog(String id, String title, String body, {String kind = 'info'}) {
@@ -442,7 +592,7 @@ class Store extends ChangeNotifier implements TrHost {
     seed2026();
     dedupeAllDramas();
     if (noticeId.isNotEmpty && noticeText.isNotEmpty) {
-      addNotifLog('notice:$noticeId', noticeTitle.isNotEmpty ? noticeTitle : 'Вышло новое обновление 4.2', noticeText, kind: 'update');
+      addNotifLog('notice:$noticeId', noticeTitle.isNotEmpty ? noticeTitle : 'Вышло новое обновление ${Cfg.appVersion}', noticeText, kind: 'update');
     }
     notifyListeners();
     if (noticeId.isNotEmpty && noticeText.isNotEmpty) {
@@ -536,7 +686,30 @@ class Store extends ChangeNotifier implements TrHost {
       if (m['notifUpdates'] is bool) notifUpdates = m['notifUpdates'] as bool;
       if (m['showStats'] is bool) showStats = m['showStats'] as bool;
       if (m['showWatchBtn'] is bool) showWatchBtn = m['showWatchBtn'] as bool;
-      if (m['age18Confirmed'] is bool) age18Confirmed = m['age18Confirmed'] as bool;
+      if (m['seenUpdateIds'] is List) {
+      for (final x in m['seenUpdateIds'] as List) {
+        final s = x.toString().trim();
+        if (s.isNotEmpty) _seenUpdateIds.add(s);
+      }
+    }
+    if (m['pushedNotifKeys'] is List) {
+      for (final x in m['pushedNotifKeys'] as List) {
+        final s = x.toString().trim();
+        if (s.isNotEmpty) _pushedNotifKeys.add(s);
+      }
+    }
+    if (m['tiktokPicks'] is List) {
+      tiktokPicks.clear();
+      for (final x in m['tiktokPicks'] as List) {
+        if (x is Map) {
+          final it = TikTokPickItem.fromJson(Map<String, dynamic>.from(x));
+          if (it.dramaId != 0 && tiktokPicks.length < 10) tiktokPicks.add(it);
+        }
+      }
+    }
+    if (m['tiktokTitle'] is String && (m['tiktokTitle'] as String).trim().isNotEmpty) {
+      tiktokTitle = (m['tiktokTitle'] as String).trim();
+    }
       final nh = m['notifHistory'];
       if (nh is List) {
         for (final x in nh) {
@@ -622,6 +795,39 @@ class Store extends ChangeNotifier implements TrHost {
     try {
       _noticeClosed = _p?.getString('dp_notice_closed') ?? '';
       _popupClosed = _p?.getString('dp_popup_closed') ?? '';
+      if (_popupClosed.isNotEmpty) _seenUpdateIds.add(_popupClosed);
+      final seenRaw = _p?.getString('dp_seen_updates');
+      if (seenRaw != null) {
+        final sl = jsonDecode(seenRaw);
+        if (sl is List) {
+          for (final x in sl) {
+            final s = x.toString().trim();
+            if (s.isNotEmpty) _seenUpdateIds.add(s);
+          }
+        }
+      }
+      final pushRaw = _p?.getString('dp_pushed_keys');
+      if (pushRaw != null) {
+        final pl = jsonDecode(pushRaw);
+        if (pl is List) {
+          for (final x in pl) {
+            final s = x.toString().trim();
+            if (s.isNotEmpty) _pushedNotifKeys.add(s);
+          }
+        }
+      }
+      final prevPushed = _p?.getString('dp_pushed_upd') ?? '';
+      if (prevPushed.isNotEmpty) _pushedNotifKeys.add(prevPushed);
+      final apCache = _p?.getString('dp_actor_photos_cache');
+      if (apCache != null) {
+        final apm = jsonDecode(apCache);
+        if (apm is Map) {
+          apm.forEach((k, v) {
+            final u = v.toString().trim();
+            if (u.isNotEmpty) actorPhotosOta[k.toString()] = u;
+          });
+        }
+      }
       final nraw = _p?.getString('dp_notice');
       if (nraw != null) {
         final nm = jsonDecode(nraw);
@@ -636,14 +842,16 @@ class Store extends ChangeNotifier implements TrHost {
           noticeId == 'upd_2026_10_26_v32_full' ||
           noticeId == 'upd_2026_11_04_v40_masterpiece' ||
           noticeId == 'upd_2026_11_04_v42_watch_fix' ||
-          noticeId == 'upd_2026_11_12_v44_costars_bingo') {
-        noticeId = 'upd_2026_11_28_v50_classic_redesign';
-        noticeTitle = 'Дорама Пульс 5.0 — Классический редизайн и награды 2026';
-        noticeText = 'Вышло обновление Дорама Пульс 5.0:\n'
-            '• Полный классический редизайн (Midnight Slate & Warm Gold) — комфортные для глаз цвета без кислотных неонов\n'
-            '• Реальный топ корейских актёров 2026 года (Пён У Сок, Ким Ю Джон, Пак Джи Хун, Пак Джин Ён, Ку Гё Хван, Го Юн Чжон и др.)\n'
-            '• Обновлённые награды 47-й Blue Dragon Film Awards (25 нояб. 2026), 21-й SDA и 62-й Baeksang Arts Awards\n'
-            '• Главный экран очищен от лишних кнопок — оставлен удобный подбор по настроению и темам';
+          noticeId == 'upd_2026_11_12_v44_costars_bingo' ||
+          noticeId == 'upd_2026_11_28_v50_classic_redesign') {
+        noticeId = 'upd_2026_12_22_v53';
+        noticeTitle = 'Дорама Пульс 5.3 — Сезоны, реальный рейтинг и ТОП-10 для TikTok';
+        noticeText = 'Вышло обновление Дорама Пульс 5.3:\n'
+            '• Связка сезонов: в карточке дорамы сразу показаны все сезоны (1, 2, 3...) с быстрым переходом\n'
+            '• Конструктор ТОП-10 для TikTok: выбирайте до 10 дорам, ставьте оценки 0–10 и сохраняйте в галерею одним листом или по одной\n'
+            '• Только реальные рейтинги (Кинопоиск / IMDb / TVmaze) — убраны все выдуманные оценки\n'
+            '• Карточки без обложек автоматически опускаются в самый низ и подгружают обложки в фоне\n'
+            '• Уведомление об обновлении показывается ровно один раз и больше не спамит';
       }
       final craw = _p?.getString('dp_rcfg');
       if (craw != null) {
@@ -885,7 +1093,11 @@ class Store extends ChangeNotifier implements TrHost {
       'list': _sm(listOf), 'prog': _sm(prog), 'rate': _sm(rate),
       'notes': _sm(notes), 'dub': _sm(dubOf), 'addedAt': _sm(addedAt),
       'favActors': favActors, 'notifEps': notifEps, 'notifRadar': notifRadar,
-      'notifUpdates': notifUpdates, 'showStats': showStats, 'showWatchBtn': showWatchBtn, 'age18Confirmed': age18Confirmed,
+        'notifUpdates': notifUpdates, 'showStats': showStats, 'showWatchBtn': showWatchBtn,
+        'seenUpdateIds': _seenUpdateIds.toList(),
+        'pushedNotifKeys': _pushedNotifKeys.toList(),
+        'tiktokPicks': tiktokPicks.map((e) => e.toJson()).toList(),
+        'tiktokTitle': tiktokTitle,
       'notifHistory': notifHistory.map((e) => e.toJson()).toList(),
       'totals': _sm(totals), 'custom': _sm(custom),
       'hide': hidden.toList(),
@@ -1067,16 +1279,7 @@ class Store extends ChangeNotifier implements TrHost {
           ex = catalog[id];
         }
       }
-      if (ex != null) {
-        final idealR = kIdealRatings[key] ?? rich?.rating;
-        if (idealR != null && (ex.rating == null || ex.rating! < idealR)) {
-          ex.rating = idealR;
-        } else if (ex.rating == null) {
-          // Чтобы рейтинги не были пустыми: реалистичная зрительская оценка (8.2–8.7)
-          final h = int.parse(_fnv(key), radix: 16) % 6;
-          ex.rating = 8.2 + h * 0.1;
-        }
-      }
+      // Реальный рейтинг берётся только из TVmaze / Кинопоиска / IMDb (никаких выдуманных оценок).
       if (ex != null && rich != null) {
         if (ex.genres.isEmpty && rich.genres.isNotEmpty) ex.genres = rich.genres;
         if (ex.poster.isEmpty && rich.poster.isNotEmpty) ex.poster = rich.poster;
@@ -1096,17 +1299,10 @@ class Store extends ChangeNotifier implements TrHost {
         }
       }
     }
+    // Сохраняем только реальные рейтинги; помечаем источник TVmaze для загруженных оценок
     for (final d in catalog.values) {
-      final ck = canonicalDramaKey(d.en);
-      final ideal = kIdealRatings[ck] ?? kRich2026[ck]?.rating;
-      if (ideal != null && (d.rating == null || d.rating! < ideal)) {
-        d.rating = ideal;
-      } else if (d.rating == null) {
-        final h = int.parse(_fnv(ck.isNotEmpty ? ck : d.en), radix: 16) % 7;
-        d.rating = 8.1 + h * 0.1;
-      } else if (d.rating! > 0 && d.rating! < 7.4) {
-        // Выравниваем заниженные западные оценки TVmaze до привычной шкалы MyDramaList / Кинопоиска
-        d.rating = double.parse((7.8 + (d.rating! - 5.0).clamp(0.0, 2.4) * 0.45).toStringAsFixed(1));
+      if (d.rating != null && d.ratingSource.isEmpty && d.id > 0) {
+        d.ratingSource = 'tvmaze';
       }
     }
     _dedupeAnnounced();
@@ -1342,10 +1538,21 @@ class Store extends ChangeNotifier implements TrHost {
         addActor(Actor(-800, n, '', actorPhotoOf(n)));
       }
     }
-    if (query.isEmpty) {
-      _allActorsCache = out;
+    // Актёры без фото всегда опускаются в самый низ списка до подгрузки обложки
+    final withPhoto = <Actor>[];
+    final withoutPhoto = <Actor>[];
+    for (final a in out) {
+      if (a.photo.trim().isNotEmpty) {
+        withPhoto.add(a);
+      } else {
+        withoutPhoto.add(a);
+      }
     }
-    return out;
+    final sortedOut = <Actor>[...withPhoto, ...withoutPhoto];
+    if (query.isEmpty) {
+      _allActorsCache = sortedOut;
+    }
+    return sortedOut;
   }
 
   Future<List<Actor>> searchActorsOnline(String q) async {
@@ -1367,17 +1574,40 @@ class Store extends ChangeNotifier implements TrHost {
     return out;
   }
 
-  void confirmAge18() {
-    age18Confirmed = true;
-    _userEdited = true;
-    changed();
-    _saveMine();
-  }
-
-  bool isAdult18(Drama d) {
-    final ck = canonicalDramaKey(d.en);
-    final k = nk(d.en);
-    return kAdult18Keys.contains(ck) || kAdult18Keys.contains(k);
+  Future<void> ensureRealRating(Drama d) async {
+    if (_metaReq.contains(d.id)) return;
+    if (d.rating != null && (d.ratingSource == 'kp' || d.ratingSource == 'imdb') && d.poster.isNotEmpty) {
+      return;
+    }
+    _metaReq.add(d.id);
+    try {
+      final meta = await TitleResolver.fetchRealMeta(d);
+      if (meta == null) return;
+      var updated = false;
+      if (meta.rating != null && meta.rating! > 0) {
+        d.rating = meta.rating;
+        d.ratingSource = meta.ratingSource;
+        final ex = catalog[d.id];
+        if (ex != null) {
+          ex.rating = meta.rating;
+          ex.ratingSource = meta.ratingSource;
+        }
+        updated = true;
+      }
+      if (d.poster.isEmpty && meta.poster.isNotEmpty) {
+        d.poster = meta.poster;
+        final ex = catalog[d.id];
+        if (ex != null) ex.poster = meta.poster;
+        _allCache = null;
+        updated = true;
+      }
+      if (meta.ruTitle.isNotEmpty && !custom.containsKey(d.id) && (tr[d.id] ?? '').isEmpty) {
+        tr[d.id] = meta.ruTitle;
+        trSrc[d.id] = 'kinopoisk';
+        updated = true;
+      }
+      if (updated) _poke();
+    } catch (_) {}
   }
 
   Future<String?> _wikiThumb(String title) async {
@@ -1419,6 +1649,10 @@ class Store extends ChangeNotifier implements TrHost {
           actorPhotosOta[k] = url;
           actorPhotosOta[nk(name)] = url;
           actorPhotosOta[name] = url;
+          _allActorsCache = null;
+          try {
+            _p?.setString('dp_actor_photos_cache', jsonEncode(actorPhotosOta));
+          } catch (_) {}
           _poke();
         }
       } finally {
@@ -1436,8 +1670,27 @@ class Store extends ChangeNotifier implements TrHost {
       try {
         String? url;
         if (d.en.isNotEmpty) {
-          final tv = await Tvmaze.resolve(d.en, d.year, d.imdb);
-          if (tv != null && tv.poster.isNotEmpty) url = tv.poster;
+          final kp = await TitleResolver.fetchRealMeta(d);
+          if (kp != null) {
+            if (kp.poster.isNotEmpty) url = kp.poster;
+            if (kp.rating != null && kp.rating! > 0) {
+              d.rating = kp.rating;
+              d.ratingSource = kp.ratingSource;
+              final ex = catalog[d.id];
+              if (ex != null) {
+                ex.rating = kp.rating;
+                ex.ratingSource = kp.ratingSource;
+              }
+            }
+          }
+          if (url == null || url.isEmpty) {
+            final tv = await Tvmaze.resolve(d.en, d.year, d.imdb);
+            if (tv != null && tv.poster.isNotEmpty) url = tv.poster;
+            if (tv != null && tv.rating != null && d.rating == null) {
+              d.rating = tv.rating;
+              d.ratingSource = 'tvmaze';
+            }
+          }
           url ??= await _wikiThumb('${d.en} (TV series)');
           url ??= await _wikiThumb('${d.en} (South Korean TV series)');
           url ??= await _wikiThumb(d.en);
@@ -1446,6 +1699,7 @@ class Store extends ChangeNotifier implements TrHost {
           d.poster = url;
           final ex = catalog[d.id];
           if (ex != null) ex.poster = url;
+          _allCache = null;
           _poke();
         }
       } finally {
@@ -2258,9 +2512,19 @@ class Store extends ChangeNotifier implements TrHost {
       addNotifLog(key, title, body, kind: kind);
       if (!force) {
         if (!notifUpdates || key.isEmpty || body.trim().isEmpty) return;
-        final prev = _p?.getString('dp_pushed_upd') ?? '';
-        if (prev == key) return;
+        if (_pushedNotifKeys.contains(key)) return;
+        if (key.startsWith('notice:')) {
+          final nid = key.substring(7);
+          if (_seenUpdateIds.contains(nid) || nid == _popupClosed) {
+            _pushedNotifKeys.add(key);
+            await _p?.setString('dp_pushed_keys', jsonEncode(_pushedNotifKeys.toList()));
+            return;
+          }
+        }
+        _pushedNotifKeys.add(key);
         await _p?.setString('dp_pushed_upd', key);
+        await _p?.setString('dp_pushed_keys', jsonEncode(_pushedNotifKeys.toList()));
+        _saveMine();
       }
       await Native.notifPermission();
       final id = 880000 + (int.parse(_fnv(key), radix: 16) % 90000);
@@ -2346,7 +2610,7 @@ class Store extends ChangeNotifier implements TrHost {
     return res;
   }
 
-  List<Drama> browse({String? year, String? genre, String? network, String sort = 'new', String q = '', bool adultOnly = false}) {
+  List<Drama> browse({String? year, String? genre, String? network, String sort = 'new', String q = ''}) {
     final qq = q
         .trim()
         .toLowerCase()
@@ -2362,7 +2626,6 @@ class Store extends ChangeNotifier implements TrHost {
 
     final l = allDramas.where((d) {
       if (d.country != 'KR') return false;
-      if (adultOnly && !isAdult18(d)) return false;
       if (year == 'soon') {
         if (d.date.isEmpty || d.date.compareTo(today) <= 0) return false;
       } else if (year == 'running') {
@@ -2391,28 +2654,43 @@ class Store extends ChangeNotifier implements TrHost {
       return true;
     }).toList();
 
+    // Дорамы без обложки всегда опускаются в самый низ списка до появления постера
+    int posterCmp(Drama a, Drama b) {
+      final pa = a.poster.trim().isNotEmpty;
+      final pb = b.poster.trim().isNotEmpty;
+      if (pa != pb) return pa ? -1 : 1;
+      return 0;
+    }
+
     if (year == 'soon') {
-      l.sort((a, b) => a.date.compareTo(b.date));
+      l.sort((a, b) {
+        final pc = posterCmp(a, b);
+        if (pc != 0) return pc;
+        return a.date.compareTo(b.date);
+      });
     } else if (sort == 'top') {
       l.sort((a, b) {
-        final ra = a.rating ?? 0.0;
-        final rb = b.rating ?? 0.0;
+        final pc = posterCmp(a, b);
+        if (pc != 0) return pc;
+        final ra = a.rating ?? -1.0;
+        final rb = b.rating ?? -1.0;
         if (rb != ra) return rb.compareTo(ra);
         return b.date.compareTo(a.date);
       });
     } else if (sort == 'az') {
-      l.sort((a, b) => ruTitle(a).toLowerCase().compareTo(ruTitle(b).toLowerCase()));
-    } else {
-      // В режиме «Все годы + Новые» сначала показываем уже вышедшие и идущие дорамы с постерами,
-      // чтобы пустые заглушки 2027 года без постеров не висели первыми в каталоге.
       l.sort((a, b) {
+        final pc = posterCmp(a, b);
+        if (pc != 0) return pc;
+        return ruTitle(a).toLowerCase().compareTo(ruTitle(b).toLowerCase());
+      });
+    } else {
+      l.sort((a, b) {
+        final pc = posterCmp(a, b);
+        if (pc != 0) return pc;
         if (year == null && qq.isEmpty) {
           final fa = a.date.isEmpty || a.date.compareTo(today) > 0;
           final fb = b.date.isEmpty || b.date.compareTo(today) > 0;
           if (fa != fb) return fa ? 1 : -1;
-          final pa = a.poster.isNotEmpty;
-          final pb = b.poster.isNotEmpty;
-          if (pa != pb) return pa ? -1 : 1;
         }
         return b.date.compareTo(a.date);
       });
@@ -2424,13 +2702,23 @@ class Store extends ChangeNotifier implements TrHost {
   List<Drama> fresh() {
     final lim = DateTime.now().millisecondsSinceEpoch - 7 * 86400000;
     final l = allDramas.where((d) => d.country == 'KR' && d.seen > lim).toList();
-    l.sort((a, b) => b.seen.compareTo(a.seen));
+    l.sort((a, b) {
+      final pa = a.poster.trim().isNotEmpty;
+      final pb = b.poster.trim().isNotEmpty;
+      if (pa != pb) return pa ? -1 : 1;
+      return b.seen.compareTo(a.seen);
+    });
     return l.take(30).toList();
   }
   List<Drama> topYear() {
     final y = DateTime.now().year;
     final l = allDramas.where((d) => d.country == 'KR' && d.year == y && d.rating != null).toList();
-    l.sort((a, b) => b.rating!.compareTo(a.rating!));
+    l.sort((a, b) {
+      final pa = a.poster.trim().isNotEmpty;
+      final pb = b.poster.trim().isNotEmpty;
+      if (pa != pb) return pa ? -1 : 1;
+      return b.rating!.compareTo(a.rating!);
+    });
     return l.take(20).toList();
   }
 
@@ -2454,8 +2742,8 @@ class Store extends ChangeNotifier implements TrHost {
       final yr = d.year ?? 0;
       if (yr < 2025) continue;
 
-      var sc = (d.rating ?? 7.8) * 10.0;
-      if (d.poster.isNotEmpty) sc += 25.0;
+      var sc = (d.rating ?? 6.5) * 10.0;
+      if (d.poster.isNotEmpty) sc += 45.0;
       if (liveIds.contains(d.id)) sc += 35.0;
       if (d.status == 'Running') sc += 28.0;
       if (d.date.isNotEmpty && d.date.compareTo(weekAgo) >= 0 && d.date.compareTo(today) <= 0) {
@@ -3123,7 +3411,9 @@ class Store extends ChangeNotifier implements TrHost {
     'list': _sm(listOf), 'prog': _sm(prog), 'rate': _sm(rate), 'custom': _sm(custom),
     'notes': _sm(notes), 'dub': _sm(dubOf), 'addedAt': _sm(addedAt),
     'favActors': favActors, 'notifEps': notifEps, 'notifRadar': notifRadar,
-    'showStats': showStats, 'showWatchBtn': showWatchBtn, 'age18Confirmed': age18Confirmed,
+      'showStats': showStats, 'showWatchBtn': showWatchBtn,
+      'tiktokPicks': tiktokPicks.map((e) => e.toJson()).toList(),
+      'tiktokTitle': tiktokTitle,
     'pinned': [
       ...pinned.values.map((d) => d.toJson()),
       ...userIds.map(find).whereType<Drama>().map((d) => d.toJson()),
@@ -3183,7 +3473,18 @@ class Store extends ChangeNotifier implements TrHost {
       if (m['notifRadar'] is bool) notifRadar = m['notifRadar'] as bool;
       if (m['showStats'] is bool) showStats = m['showStats'] as bool;
       if (m['showWatchBtn'] is bool) showWatchBtn = m['showWatchBtn'] as bool;
-      if (m['age18Confirmed'] is bool) age18Confirmed = m['age18Confirmed'] as bool;
+      if (m['tiktokPicks'] is List) {
+      tiktokPicks.clear();
+      for (final x in m['tiktokPicks'] as List) {
+        if (x is Map) {
+          final it = TikTokPickItem.fromJson(Map<String, dynamic>.from(x));
+          if (it.dramaId != 0 && tiktokPicks.length < 10) tiktokPicks.add(it);
+        }
+      }
+    }
+    if (m['tiktokTitle'] is String && (m['tiktokTitle'] as String).trim().isNotEmpty) {
+      tiktokTitle = (m['tiktokTitle'] as String).trim();
+    }
       for (final d in np2) {
         if (!catalog.containsKey(d.id)) pinned[d.id] = d;
       }

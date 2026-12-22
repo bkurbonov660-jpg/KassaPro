@@ -7,6 +7,9 @@ M=$APP/src/main/AndroidManifest.xml
 if ! grep -q 'android.permission.INTERNET' "$M"; then
   sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' "$M"
 fi
+if ! grep -q 'android.permission.WRITE_EXTERNAL_STORAGE' "$M"; then
+  sed -i 's#<application#<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>\n    <application#' "$M"
+fi
 sed -i 's#android:label="[^"]*"#android:label="Дорама Пульс"#' "$M"
 
 if [ -f "$APP/build.gradle.kts" ]; then
@@ -48,9 +51,15 @@ cat > "$KDIR/MainActivity.kt" << 'EOF_KT_MAIN'
 package __PKG__
 
 import android.app.Activity
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.MediaScannerConnection
 import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import java.io.File
+import java.io.FileOutputStream
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -243,6 +252,48 @@ class MainActivity : FlutterActivity() {
                             result.success(true)
                         } catch (e: Exception) {
                             result.success(false)
+                        }
+                    }
+                    "saveImageToGallery" -> {
+                        val args = call.arguments as? Map<*, *>
+                        val bytes = args?.get("bytes") as? ByteArray
+                        val rawName = (args?.get("name") as? String ?: "dorama_top10.png")
+                            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                        val fileName = if (rawName.endsWith(".png", ignoreCase = true)) rawName else "$rawName.png"
+                        if (bytes == null || bytes.isEmpty()) {
+                            result.success(false)
+                        } else {
+                            try {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                    val values = ContentValues().apply {
+                                        put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                                        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                                        put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/DoramaPulse")
+                                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                                    }
+                                    val resolver = applicationContext.contentResolver
+                                    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                                    if (uri == null) {
+                                        result.success(false)
+                                    } else {
+                                        resolver.openOutputStream(uri)?.use { it.write(bytes) }
+                                        values.clear()
+                                        values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                                        resolver.update(uri, values, null, null)
+                                        result.success(true)
+                                    }
+                                } else {
+                                    @Suppress("DEPRECATION")
+                                    val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "DoramaPulse")
+                                    if (!dir.exists()) dir.mkdirs()
+                                    val file = File(dir, fileName)
+                                    FileOutputStream(file).use { it.write(bytes) }
+                                    MediaScannerConnection.scanFile(applicationContext, arrayOf(file.absolutePath), arrayOf("image/png"), null)
+                                    result.success(true)
+                                }
+                            } catch (e: Exception) {
+                                result.success(false)
+                            }
                         }
                     }
                     else -> result.notImplemented()

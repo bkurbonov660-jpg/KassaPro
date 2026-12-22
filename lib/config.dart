@@ -1,5 +1,6 @@
 class Cfg {
   static const String appName = 'Дорама Пульс';
+  static const String appVersion = '5.3';
   static const int scanDepth = 160;
   static const String contactEmail = 'obanstudio.0@gmail.com';
   static const String tgUrl = 'https://t.me/PULSEDORAM';

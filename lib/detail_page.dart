@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'actor_page.dart';
+import 'tiktok_builder_page.dart';
 import 'data2026.dart';
 import 'dict.dart';
 import 'extras_ui.dart';
@@ -287,6 +288,7 @@ class _DetailPageState extends State<DetailPage> {
     dubCtl = TextEditingController(text: store.dubOf[d.id] ?? '');
     sim = store.similar(d);
     eps = store.epCache[d.id];
+    store.ensureRealRating(d);
     _load();
   }
 
@@ -707,8 +709,13 @@ class _DetailPageState extends State<DetailPage> {
                             _metaTag('16+'),
                             _metaTag('HD'),
                             _metaTag('RU / SUB'),
-                            if (d.rating != null || r != null)
-                              _metaTag('★ ${r ?? d.rating!.toStringAsFixed(1)}', textColor: C.gd),
+                            if (r != null)
+                              _metaTag('★ Моя: $r', textColor: C.pk),
+                            if (d.rating != null)
+                              _metaTag(
+                                '★ ${d.rating!.toStringAsFixed(1)}${d.ratingSource == "kp" ? " КП" : (d.ratingSource == "imdb" ? " IMDb" : (d.ratingSource == "tvmaze" ? " TVmaze" : ""))}',
+                                textColor: C.gd,
+                              ),
                             if (activeDub != null && activeDub.isNotEmpty)
                               _metaTag(activeDub, textColor: C.pk),
                           ],
@@ -720,7 +727,14 @@ class _DetailPageState extends State<DetailPage> {
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 20),
                         child: Text(
-                          '${d.year ?? 2026} • 1 сезон ($total сер.) • $genreLine',
+                          () {
+                            final linked = store.seasonsOf(d);
+                            final sCnt = linked.length > 1
+                                ? linked.length
+                                : (eps != null && eps!.isNotEmpty ? eps!.map((e) => e.season).toSet().length : 1);
+                            final sWord = sCnt == 1 ? 'сезон' : (sCnt < 5 ? 'сезона' : 'сезонов');
+                            return '${d.year ?? 2026} • $sCnt $sWord ($total сер.) • $genreLine';
+                          }(), 
                           textAlign: TextAlign.center,
                           style: const TextStyle(color: C.tx2, fontSize: 13, fontWeight: FontWeight.w600),
                         ),
@@ -822,6 +836,48 @@ class _DetailPageState extends State<DetailPage> {
                           'ГДЕ СМОТРЕТЬ',
                           () => showWatchOptionsSheet(context, d, epNum: nextEpNum),
                         ),
+                        _actionIcon(
+                          store.isInTikTok(d.id) ? Icons.auto_awesome_rounded : Icons.video_collection_outlined,
+                          store.isInTikTok(d.id)
+                              ? 'ТОП #${store.tiktokRankOf(d.id) + 1}'
+                              : 'В ТОП-10',
+                          () {
+                            final wasIn = store.isInTikTok(d.id);
+                            if (!wasIn && store.tiktokPicks.length >= 10) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: const Text('В подборке уже максимум 10 дорам'),
+                                  action: SnackBarAction(
+                                    label: 'Открыть',
+                                    textColor: C.pk,
+                                    onPressed: () => Navigator.of(context).push(
+                                      MaterialPageRoute(builder: (_) => const TikTokBuilderPage()),
+                                    ),
+                                  ),
+                                ),
+                              );
+                              return;
+                            }
+                            final added = store.toggleTikTokPick(d);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(added
+                                    ? 'Добавлено в ТОП-10 для TikTok (${store.tiktokPicks.length}/10)'
+                                    : 'Убрано из ТОП-10 для TikTok'),
+                                action: added
+                                    ? SnackBarAction(
+                                        label: 'Оформить',
+                                        textColor: C.pk,
+                                        onPressed: () => Navigator.of(context).push(
+                                          MaterialPageRoute(builder: (_) => const TikTokBuilderPage()),
+                                        ),
+                                      )
+                                    : null,
+                              ),
+                            );
+                          },
+                          active: store.isInTikTok(d.id),
+                        ),
                       ],
                     ),
 
@@ -848,6 +904,138 @@ class _DetailPageState extends State<DetailPage> {
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 18),
                       child: EpisodeCountdownBadge(d, banner: true),
+                    ),
+
+                    // Карточка всех сезонов этой дорамы (если сезонов >= 2)
+                    Builder(
+                      builder: (context) {
+                        final seasons = store.seasonsOf(d);
+                        if (seasons.length < 2) return const SizedBox.shrink();
+                        return Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 14, 18, 4),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Container(
+                                    width: 3,
+                                    height: 15,
+                                    margin: const EdgeInsets.only(right: 8),
+                                    decoration: BoxDecoration(color: C.pk, borderRadius: BorderRadius.circular(2)),
+                                  ),
+                                  const Text(
+                                    'Сезоны дорамы',
+                                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: C.tx),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: C.s1,
+                                      borderRadius: BorderRadius.circular(6),
+                                      border: Border.all(color: C.line),
+                                    ),
+                                    child: Text(
+                                      '${seasons.length} сез.',
+                                      style: const TextStyle(color: C.pk, fontSize: 11, fontWeight: FontWeight.w800),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              SizedBox(
+                                height: 108,
+                                child: ListView.separated(
+                                  scrollDirection: Axis.horizontal,
+                                  itemCount: seasons.length,
+                                  separatorBuilder: (_, __) => const SizedBox(width: 10),
+                                  itemBuilder: (_, idx) {
+                                    final s = seasons[idx];
+                                    final isCurrent = s.id == d.id;
+                                    final sNum = store.seasonNumberOf(s);
+                                    return GestureDetector(
+                                      onTap: isCurrent ? null : () => openDrama(context, s),
+                                      child: Container(
+                                        width: 224,
+                                        padding: const EdgeInsets.all(9),
+                                        decoration: BoxDecoration(
+                                          color: isCurrent ? C.s2 : C.s1,
+                                          borderRadius: BorderRadius.circular(13),
+                                          border: Border.all(
+                                            color: isCurrent ? C.pk : C.line,
+                                            width: isCurrent ? 1.2 : 0.9,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            ClipRRect(
+                                              borderRadius: BorderRadius.circular(8),
+                                              child: SizedBox(width: 58, height: 88, child: Poster(s)),
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                mainAxisAlignment: MainAxisAlignment.center,
+                                                children: [
+                                                  Row(
+                                                    children: [
+                                                      Container(
+                                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                                        decoration: BoxDecoration(
+                                                          color: isCurrent ? C.pk : const Color(0x22E2B45A),
+                                                          borderRadius: BorderRadius.circular(5),
+                                                        ),
+                                                        child: Text(
+                                                          'СЕЗОН $sNum',
+                                                          style: TextStyle(
+                                                            color: isCurrent ? C.onPk : C.pk,
+                                                            fontSize: 9.5,
+                                                            fontWeight: FontWeight.w900,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      if (isCurrent) ...[
+                                                        const SizedBox(width: 5),
+                                                        const Text(
+                                                          'Открыт',
+                                                          style: TextStyle(color: C.tx2, fontSize: 10, fontWeight: FontWeight.w600),
+                                                        ),
+                                                      ],
+                                                    ],
+                                                  ),
+                                                  const SizedBox(height: 5),
+                                                  Text(
+                                                    store.ruTitle(s),
+                                                    maxLines: 2,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                      color: C.tx,
+                                                      fontSize: 12.5,
+                                                      fontWeight: FontWeight.w700,
+                                                      height: 1.2,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 4),
+                                                  Text(
+                                                    '${s.year ?? "Скоро"}${s.rating != null ? " · ★ ${s.rating!.toStringAsFixed(1)}" : ""}',
+                                                    style: const TextStyle(color: C.tx2, fontSize: 11, fontWeight: FontWeight.w600),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
                     ),
 
                     if (cs.isNotEmpty)

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'tiktok_builder_page.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'actor_page.dart';
 import 'config.dart';
@@ -101,7 +102,7 @@ class _HomePageState extends State<HomePage> {
               final genres = d.genres.isEmpty ? 'Драма' : d.genres.take(2).map(ruGenre).join(' · ');
               final rateVal = store.rate[d.id] != null
                   ? '${store.rate[d.id]}'
-                  : (d.rating != null ? d.rating!.toStringAsFixed(1) : '8.6');
+                  : (d.rating != null ? d.rating!.toStringAsFixed(1) : '—');
               final dub = store.dubOf[d.id] ?? 'SoftBox';
 
               return GestureDetector(
@@ -402,6 +403,71 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ]),
                 const SizedBox(height: 10),
+                GestureDetector(
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const TikTokBuilderPage()),
+                  ),
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: C.s1,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0x55E2B45A), width: 0.9),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: const Color(0x22E2B45A),
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: const Icon(Icons.auto_awesome_mosaic_rounded, color: C.pk, size: 20),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Text(
+                                    'ТОП-10 для TikTok',
+                                    style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: C.tx),
+                                  ),
+                                  const SizedBox(width: 7),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                                    decoration: BoxDecoration(
+                                      color: C.bg,
+                                      borderRadius: BorderRadius.circular(6),
+                                      border: Border.all(color: C.line),
+                                    ),
+                                    child: Text(
+                                      '${store.tiktokPicks.length}/10',
+                                      style: const TextStyle(color: C.pk, fontSize: 10.5, fontWeight: FontWeight.w800),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 2),
+                              const Text(
+                                'Оцените до 10 дорам (0–10) и сохраните в галерею одним листом или по одной',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 11.5, color: C.tx2, height: 1.25),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        const Icon(Icons.chevron_right_rounded, color: C.pk, size: 22),
+                      ],
+                    ),
+                  ),
+                ),
                 if (store.noticeVisible)
                   Container(
                     margin: const EdgeInsets.only(bottom: 10),

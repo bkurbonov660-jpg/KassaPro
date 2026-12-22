@@ -81,7 +81,7 @@ jobs:
 
       - name: Bump version
         run: |
-          sed -i "s/^version: .*/version: 5.1.${{ github.run_number }}+${{ github.run_number }}/" pubspec.yaml
+          sed -i "s/^version: .*/version: 5.3.${{ github.run_number }}+${{ github.run_number }}/" pubspec.yaml
           grep '^version:' pubspec.yaml
 
       - name: pub get
@@ -141,7 +141,7 @@ jobs:
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v5.1.${{ github.run_number }}
+          tag_name: v5.2.${{ github.run_number }}
           name: Дорама Пульс — сборка ${{ github.run_number }}
           body_path: out/NOTES.md
           files: |

@@ -35,7 +35,7 @@ class DramaCard extends StatelessWidget {
     final baseSub = soon ? 'Премьера: ${fmtDate(d.date)}' : '${d.year ?? 2026} · ${d.network.isNotEmpty ? d.network : "Корея"}$epPart';
     final sub = (roleBadge != null && roleBadge!.trim().isNotEmpty) ? roleBadge!.trim() : baseSub;
     final inList = st != null;
-    final isAdult = store.isAdult18(d);
+    final seasonCount = store.seasonsOf(d).length;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -75,14 +75,18 @@ class DramaCard extends StatelessWidget {
                     spacing: 4,
                     runSpacing: 4,
                     children: [
-                      if (isAdult)
+                      if (seasonCount > 1)
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
                           decoration: BoxDecoration(
-                            color: C.rd,
+                            color: const Color(0xDE161922),
                             borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: const Color(0x88E2B45A), width: 0.7),
                           ),
-                          child: const Text('18+', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
+                          child: Text(
+                            '$seasonCount сез.',
+                            style: const TextStyle(color: C.pk, fontSize: 10, fontWeight: FontWeight.w800),
+                          ),
                         ),
                       EpisodeCountdownBadge(d, compact: true),
                     ],

@@ -18,7 +18,7 @@ class CatalogPage extends StatefulWidget {
 
 class _CatalogPageState extends State<CatalogPage> {
   final TextEditingController _q = TextEditingController();
-  int mode = 0; // 0: Дорамы, 1: Актёры, 2: 18+
+  int mode = 0; // 0: Дорамы, 1: Актёры
   String _activeQuery = '';
   String? year;
   String? genre;
@@ -119,55 +119,6 @@ class _CatalogPageState extends State<CatalogPage> {
     }
   }
 
-  Future<void> _openAdultMode() async {
-    if (store.age18Confirmed) {
-      setState(() => mode = 2);
-      return;
-    }
-    final ok = await showDialog<bool>(
-      context: context,
-      barrierDismissible: true,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: C.s1,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: C.line),
-        ),
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(color: C.rd, borderRadius: BorderRadius.circular(6)),
-              child: const Text('18+', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w900)),
-            ),
-            const SizedBox(width: 10),
-            const Expanded(
-              child: Text('Подтверждение возраста', style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: C.tx)),
-            ),
-          ],
-        ),
-        content: const Text(
-          'В этом разделе собраны корейские дорамы с возрастным рейтингом 18+ / 19+ (откровенные романтические сцены, зрелые темы и психологические триллеры).\n\nПодтвердите, что вам уже исполнилось 18 лет.',
-          style: TextStyle(color: C.tx2, fontSize: 13.5, height: 1.45),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Нет, мне нет 18', style: TextStyle(color: C.tx2, fontWeight: FontWeight.w700)),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: FilledButton.styleFrom(backgroundColor: C.pk, foregroundColor: C.onPk),
-            child: const Text('Да, мне есть 18 лет', style: TextStyle(fontWeight: FontWeight.w800)),
-          ),
-        ],
-      ),
-    );
-    if (ok == true && mounted) {
-      store.confirmAge18();
-      setState(() => mode = 2);
-    }
-  }
 
   Widget _modeSwitch() {
     return Container(
@@ -221,34 +172,7 @@ class _CatalogPageState extends State<CatalogPage> {
               ),
             ),
           ),
-          Expanded(
-            child: GestureDetector(
-              onTap: _openAdultMode,
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 8.5),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: mode == 2 ? C.rd : Colors.transparent,
-                  borderRadius: BorderRadius.circular(9),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.lock_outline_rounded, size: 14, color: mode == 2 ? Colors.white : C.rd),
-                    const SizedBox(width: 4),
-                    Text(
-                      '18+',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w900,
-                        fontSize: 13,
-                        color: mode == 2 ? Colors.white : C.rd,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+
         ],
       ),
     );
@@ -381,8 +305,7 @@ class _CatalogPageState extends State<CatalogPage> {
 
         // Режим 0: Каталог дорам
         final tq = trope == null && queryText.length >= 4 ? Taste.tropeForQuery(queryText) : null;
-        final isAdultTab = mode == 2;
-        var list = store.browse(year: year, genre: genre, network: platform, sort: sort, q: tq != null ? '' : queryText, adultOnly: isAdultTab);
+        var list = store.browse(year: year, genre: genre, network: platform, sort: sort, q: tq != null ? '' : queryText);
         final tsel = trope ?? tq;
         if (tsel != null) {
           final Trope t2 = tsel;
@@ -391,11 +314,11 @@ class _CatalogPageState extends State<CatalogPage> {
           final have0 = list.map((e) => e.id).toSet();
           list = [...list, ...descHits.where((d) => !have0.contains(d.id))];
         }
-        if (!isAdultTab && online != null && queryText.isNotEmpty) {
+        if (online != null && queryText.isNotEmpty) {
           final have = list.map((e) => e.id).toSet();
           list = [...list, ...online!.where((d) => !have.contains(d.id))];
         }
-        if (!isAdultTab && queryText.length >= 2 && matchedActors.isNotEmpty) {
+        if (queryText.length >= 2 && matchedActors.isNotEmpty) {
           final have = list.map((e) => e.id).toSet();
           for (final a in matchedActors.take(3)) {
             for (final d in store.dramasForActorKey(a.name)) {
@@ -419,7 +342,7 @@ class _CatalogPageState extends State<CatalogPage> {
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(isAdultTab ? 'Каталог 18+' : 'Каталог',
+                      const Text('Каталог',
                           style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: -0.3)),
                       const SizedBox(height: 10),
                       _modeSwitch(),

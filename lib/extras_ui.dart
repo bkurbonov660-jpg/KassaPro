@@ -73,10 +73,10 @@ class TgCard extends StatelessWidget {
 Future<void> showAppUpdateDialog(BuildContext context, {bool markDismissed = true}) async {
   final title = store.noticeTitle.isNotEmpty
       ? store.noticeTitle
-      : 'Вышло обновление Дорама Пульс 5.0';
+      : 'Вышло обновление Дорама Пульс ${Cfg.appVersion}';
   final rawText = store.noticeText.isNotEmpty
       ? store.noticeText
-      : 'Вышло новое обновление приложения Дорама Пульс 4.2 — пожалуйста, обновитесь для получения всех новых функций:\n'
+      : 'Вышло новое обновление приложения Дорама Пульс ${Cfg.appVersion} — все главные улучшения уже внутри:\n'
         '• Полная база дорам 2025 и 2026 годов + точные русские названия для поиска\n'
         '• Обновлённые фотографии актёров, полные фильмографии и все награды 2025–2026\n'
         '• Оффлайн-кэширование постеров и фотографий актёров без интернета\n'
@@ -123,7 +123,7 @@ Future<void> showAppUpdateDialog(BuildContext context, {bool markDismissed = tru
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: const Text(
-                            'ВЕРСИЯ 5.0 · РЕДИЗАЙН',
+                            'ВЕРСИЯ ${Cfg.appVersion} · ОБНОВЛЕНИЕ',
                             style: TextStyle(color: C.pk, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.4),
                           ),
                         ),

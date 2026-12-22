@@ -6,6 +6,7 @@ import 'models.dart';
 import 'store.dart';
 import 'ui_common.dart';
 import 'widgets.dart';
+import 'tiktok_builder_page.dart';
 
 class MinePage extends StatefulWidget {
   const MinePage({super.key});
@@ -101,6 +102,19 @@ class _MinePageState extends State<MinePage> {
                                 style: const TextStyle(color: C.tx2, fontWeight: FontWeight.w900, fontSize: 16),
                               ),
                             ),
+                          IconButton(
+                            tooltip: 'ТОП-10 для TikTok',
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => const TikTokBuilderPage()),
+                            ),
+                            icon: const Icon(Icons.auto_awesome_mosaic_rounded, color: C.pk, size: 20),
+                            style: IconButton.styleFrom(
+                              backgroundColor: C.s1,
+                              side: const BorderSide(color: Color(0x55E2B45A)),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
                           IconButton(
                             tooltip: gridView ? 'Список' : 'Сетка карточек',
                             onPressed: () => setState(() => gridView = !gridView),
